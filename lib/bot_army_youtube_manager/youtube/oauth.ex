@@ -12,7 +12,6 @@ defmodule BotArmyYoutubeManager.Youtube.OAuth do
 
   @auth_endpoint "https://accounts.google.com/o/oauth2/v2/auth"
   @token_endpoint "https://oauth2.googleapis.com/token"
-  @revoke_endpoint "https://oauth2.googleapis.com/revoke"
 
   @scopes [
     "https://www.googleapis.com/auth/yt-analytics.readonly",
