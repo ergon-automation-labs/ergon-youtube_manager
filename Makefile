@@ -5,45 +5,9 @@ SCRIPTS_DIRECTORY ?= $(abspath $(CURDIR)/../../elixir_bots/scripts)
 _compile-impl:
 	$(MIX) compile
 
-help:
-	@echo "YouTube Manager Bot"
-	@echo ""
-	@echo "Setup commands:"
-	@echo "  make setup           - Set up project (deps.get + install git hooks + setup database)"
-	@echo "  make setup-hooks     - Install git hooks for pre-push validation"
-	@echo "  make setup-db        - Create and migrate test database (required for testing)"
-	@echo "  make reset-db        - Drop and recreate test database (useful for troubleshooting)"
-	@echo "  make oauth-init      - Initialize YouTube OAuth 2.0 credentials (one-time setup)"
-	@echo "                         Usage: make oauth-init CLIENT_ID=<id> CLIENT_SECRET=<secret>"
-	@echo "  make oauth-refresh   - Refresh the YouTube access token (when 401 errors appear)"
-	@echo "                         Requires YOUTUBE_REFRESH_TOKEN env var to be set."
-	@echo ""
-	@echo "Development commands:"
-	@echo "  make test            - Run all tests"
-	@echo "  make credo           - Run linter"
-	@echo "  make dialyzer        - Run static analysis"
-	@echo "  make coverage        - Run tests with coverage"
-	@echo "  make check           - Run all checks (test, credo, dialyzer)"
-	@echo "  make format          - Format Elixir code"
-	@echo "  make clean           - Clean build artifacts"
-	@echo ""
-	@echo "Operations (production NATS :4222 - credentials on Air only):"
-	@echo "  make logs                      - Tail server log"
-	@echo "  make test-analytics-fetch      - Test analytics collection from YouTube (Air bot + :4222 NATS)"
-	@echo "  make test-summary-generate     - Test weekly summary generation and PARA write (Air bot + :4222 NATS)"
-	@echo "  make schedule-daily-analytics  - Schedule daily analytics via dispatcher (requires dispatcher bot)"
-	@echo ""
-	@echo "Release commands:"
-	@echo "  make release         - Build OTP release locally"
-	@echo "  make publish-release - Build, package, and publish to GitHub"
-	@echo "  make clean-releases  - Remove old deployed releases, keep 3 latest"
-	@echo ""
-	@echo "Normal workflow:"
-	@echo "  git push             - Fast compile+test validation"
-	@echo "  make push-and-publish - Push then publish release asset"
-	@echo ""
 
-setup: init deps setup-hooks setup-db
+##@ Setup commands
+setup: init deps setup-hooks setup-db ## Set up project (deps.get + install git hooks + setup database)
 	@echo "✓ Setup complete!"
 	@echo ""
 	@echo "Next steps:"
@@ -52,20 +16,20 @@ setup: init deps setup-hooks setup-db
 	@echo "  3. Start developing!"
 	@echo ""
 
-setup-db:
+setup-db: ## Create and migrate test database (required for testing)
 	@echo "Setting up test database..."
 	@MIX_ENV=test $(MIX) ecto.create || true
 	@MIX_ENV=test $(MIX) ecto.migrate
 	@echo "✓ Test database created and migrations applied"
 
-reset-db:
+reset-db: ## Drop and recreate test database (useful for troubleshooting)
 	@echo "⚠️  Resetting test database (dropping and recreating)..."
 	@MIX_ENV=test $(MIX) ecto.drop || true
 	@MIX_ENV=test $(MIX) ecto.create
 	@MIX_ENV=test $(MIX) ecto.migrate
 	@echo "✓ Test database reset complete"
 
-oauth-init:
+oauth-init: ## Initialize YouTube OAuth 2.0 credentials (one-time setup) — Usage: make oauth-init CLIENT_ID=<id> CLIENT_SECRET=<secret>
 	@if [ -z "$(CLIENT_ID)" ] || [ -z "$(CLIENT_SECRET)" ]; then \
 		echo "ERROR: Missing OAuth credentials"; \
 		echo ""; \
@@ -80,7 +44,7 @@ oauth-init:
 	@echo "Starting YouTube OAuth 2.0 initial authorization..."
 	@YOUTUBE_OAUTH_CLIENT_ID="$(CLIENT_ID)" YOUTUBE_OAUTH_CLIENT_SECRET="$(CLIENT_SECRET)" $(MIX) oauth_init
 
-oauth-refresh:
+oauth-refresh: ## Refresh the YouTube access token (when 401 errors appear) — Requires YOUTUBE_REFRESH_TOKEN env var to be set.
 	@echo "Refreshing YouTube OAuth access token..."
 	@echo ""
 	@if [ -z "$(YOUTUBE_REFRESH_TOKEN)" ]; then \
@@ -137,26 +101,28 @@ init:
 deps:
 	$(MIX) deps.get
 
-test:
+##@ Development commands
+test: ## Run all tests
 	$(MIX) test
 
-dialyzer: deps
+dialyzer: deps ## Run static analysis
 	$(MIX) dialyzer
 
-coverage:
+coverage: ## Run tests with coverage
 	$(MIX) coveralls
 
-check: test credo dialyzer
+check: test credo dialyzer ## Run all checks (test, credo, dialyzer)
 	@echo "All checks passed!"
 
-format:
+format: ## Format Elixir code
 	$(MIX) format
 
-clean:
+clean: ## Clean build artifacts
 	$(MIX) clean
 	rm -rf _build cover
 
-clean-releases:
+##@ Release commands
+clean-releases: ## Remove old deployed releases, keep 3 latest
 	@echo "Cleaning old releases..."
 	@if [ ! -d "/opt/ergon/releases/youtube_manager_bot/releases" ]; then \
 		echo "No deployed releases found (not on Air node or not deployed yet)"; \
@@ -173,7 +139,7 @@ clean-releases:
 		done
 	@echo "Done. Kept 3 latest releases."
 
-release: test
+release: test ## Build OTP release locally
 	@echo "==============================================="
 	@echo "Building OTP release"
 	@echo "==============================================="
@@ -185,7 +151,7 @@ release: test
 	@echo "Location: _build/prod/rel/youtube_manager_bot/"
 	@echo ""
 
-publish-release: release
+publish-release: release ## Build, package, and publish to GitHub
 	@echo "==============================================="
 	@echo "Publishing release to GitHub"
 	@echo "==============================================="
@@ -216,21 +182,22 @@ publish-release: release
 	fi
 
 	@$(MAKE) publish-deploy-event TARGET=mini
-push-and-publish:
+##@ Normal workflow
+push-and-publish: ## Push then publish release asset
 	@git push && $(MAKE) publish-release
 
-logs:
+logs: ## Tail server log
 	@$(SCRIPTS_DIRECTORY)/tail_bot_log.sh
 
-test-analytics-fetch:
+test-analytics-fetch: ## Test analytics collection from YouTube (Air bot + :4222 NATS)
 	@echo "Testing analytics fetch request (production NATS - credentials on Air only)..."
 	@nats request --server nats://localhost:4222 youtube.analytics.fetch '{"event_id":"'$$(uuidgen | tr '[:upper:]' '[:lower:]')'","event":"youtube.analytics.fetch","schema_version":"1.0","timestamp":"'$$(date -u +%Y-%m-%dT%H:%M:%SZ)'","source":"manual","source_node":"manual","triggered_by":"user","payload":{}}' --timeout 10s
 
-test-summary-generate:
+test-summary-generate: ## Test weekly summary generation and PARA write (Air bot + :4222 NATS)
 	@echo "Testing summary generation and PARA write (production NATS)..."
 	@nats request --server nats://localhost:4222 youtube.summary.generate '{"event_id":"'$$(uuidgen | tr '[:upper:]' '[:lower:]')'","event":"youtube.summary.generate","schema_version":"1.0","timestamp":"'$$(date -u +%Y-%m-%dT%H:%M:%SZ)'","source":"manual","source_node":"manual","triggered_by":"user","payload":{}}' --timeout 5s
 
-schedule-daily-analytics:
+schedule-daily-analytics: ## Schedule daily analytics via dispatcher (requires dispatcher bot)
 	@echo "Scheduling daily YouTube analytics collection via dispatcher (production NATS)..."
 	@nats request --server nats://localhost:4222 dispatcher.schedule.job '{ \
 		"job_id": "youtube-daily-analytics", \
@@ -248,3 +215,5 @@ $(warning bot_army_infra not found at $(BOT_ARMY_COMMON_MK) - shared targets una
 else
 include $(BOT_ARMY_COMMON_MK)
 endif
+HELP_TITLE := YouTube Manager Bot
+HELP_NOTE_FILE := help-notes.txt
